@@ -38,8 +38,8 @@ rc=0
 claude plugin eval "${args[@]}" "$@" || rc=$?
 
 result="$out/aggregate-result.json"
-if [ -f "$result" ]; then
-  jq -r --arg rc "$rc" '
+# The summary is best effort: a broken result file must not hide the eval's own exit code.
+if [ -f "$result" ] && jq -r --arg rc "$rc" '
     "## Plugin evals: \(.aggregates.casesPassed) of \(.aggregates.casesTotal) cases passed",
     "",
     "| Case | Score | Errors |",
@@ -48,9 +48,10 @@ if [ -f "$result" ]; then
     "",
     "Cost: $\(if .costUsd then (.costUsd * 10000 | round / 10000) else "?" end), \(.durationSeconds // "?") s, Claude Code \(.claudeVersion // "?"), exit code \($rc)" +
       (if .partial then ", partial: \(.partialReason)" else "" end) + "."
-  ' "$result" >"$out/summary.md"
+  ' "$result" >"$out/summary.md"; then
+  :
 else
-  printf '## Plugin evals\n\nNo result file was written (exit code %s). See the log above.\n' "$rc" >"$out/summary.md"
+  printf '## Plugin evals\n\nNo readable result file was written (exit code %s). See the log above.\n' "$rc" >"$out/summary.md"
 fi
 cat "$out/summary.md"
 exit "$rc"
