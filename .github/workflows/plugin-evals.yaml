@@ -1,0 +1,82 @@
+# Runs the plugin eval suite: the same `mise run eval` that a person or an agent runs locally.
+# Started by hand only (Actions -> Plugin evals -> Run workflow), because every run costs money.
+# Pick the branch to test in the "Use workflow from" box; give a pull request number to get the
+# summary as a comment there.
+#
+# Setup, once per repository (see plugins/example-plugin/README.md):
+#   1. A 1Password service account that can read one vault, and its token as the repository
+#      secret OP_SERVICE_ACCOUNT_TOKEN.
+#   2. An Anthropic API key in that vault; replace the op:// reference below with its path.
+name: Plugin evals
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number to comment on (optional)
+        required: false
+        type: string
+      case:
+        description: Case name glob, for example codeword (optional; default all cases)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: plugin-evals
+  cancel-in-progress: false
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Load secrets from 1Password
+        uses: 1password/load-secrets-action@55bb48c218ea7595f76ba4566718d9d09d9ab9c8 # v5.0.2
+        with:
+          export-env: true
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          # PLACEHOLDER: replace with op://<your vault>/<your item>/<field> of an Anthropic API key.
+          ANTHROPIC_API_KEY: op://REPLACE_WITH_VAULT/REPLACE_WITH_ITEM/credential
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+
+      - name: Run evals (mise run eval)
+        id: eval
+        env:
+          EVAL_CASE: ${{ inputs.case }}
+        run: mise run eval
+
+      - name: Write the job summary
+        if: always()
+        run: |
+          if [ -f eval-results/summary.md ]; then cat eval-results/summary.md >>"$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plugin-eval-results
+          path: eval-results/
+          if-no-files-found: warn
+
+      - name: Comment on the pull request
+        if: always() && inputs.pr_number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          case "$PR_NUMBER" in *[!0-9]*) echo "pr_number must be a number" >&2; exit 1 ;; esac
+          body="$(mktemp)"
+          if [ -f eval-results/summary.md ]; then cat eval-results/summary.md >"$body"; else echo "Plugin evals: no summary was written." >"$body"; fi
+          printf '\nCommit %s, [run and artifact](%s).\n' "$GITHUB_SHA" "$RUN_URL" >>"$body"
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$body"
