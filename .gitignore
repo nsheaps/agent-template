@@ -1,0 +1,3 @@
+# Plugin eval results (written by mise run eval)
+eval-results/
+plugins/*/evals/results/

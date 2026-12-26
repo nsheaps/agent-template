@@ -1,0 +1,13 @@
+# Tools and tasks for this repository. Run `mise run <task>`.
+[tools]
+node = "24"
+"npm:@anthropic-ai/claude-code" = "2.1.358"
+jq = "1.8"
+
+[tasks.test]
+description = "Model-free checks of the example plugin (free, fast)"
+run = "plugins/example-plugin/tests/test.sh"
+
+[tasks.eval]
+description = "Run the plugin eval suite with claude plugin eval (costs money; see scripts/eval.sh)"
+run = "scripts/eval.sh"

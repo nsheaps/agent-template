@@ -1,0 +1,5 @@
+{
+  "name": "example-plugin",
+  "version": "0.1.0",
+  "description": "Smallest working example of each plugin part (skill, hook, command, agent), with tests and evals."
+}
